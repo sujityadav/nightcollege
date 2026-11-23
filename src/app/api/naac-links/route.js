@@ -30,6 +30,7 @@ export async function GET(req) {
             { title: { $regex: search, $options: 'i' } },
             { slug: { $regex: search, $options: 'i' } },
             { type: { $regex: search, $options: 'i' } },
+            { description: { $regex: search, $options: 'i' } },
           ],
         }
       : {};
@@ -39,6 +40,7 @@ export async function GET(req) {
     const total = await NaacLink.countDocuments(query);
     const sort = sortKey ? { [sortKey]: sortDir } : { sortOrder: 1, createdAt: -1 };
     const data = await NaacLink.find(query)
+      .populate('masterYearId', 'fromYear toYear')
       .sort(sort)
       .skip((page - 1) * limit)
       .limit(limit);

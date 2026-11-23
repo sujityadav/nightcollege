@@ -3,14 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { SubSidebar } from '@/app/components/layout/sub-sidebar';
-import WorkInProgress from './components/WorkInProgress';
 import NaacQuickLinksPanel from './components/NaacQuickLinksPanel';
 import AqarDocumentsPanel from './components/AqarDocumentsPanel';
-import {
-  naacNavItems,
-  naacWipSectionTitles,
-  NAAC_QUICK_LINK_SECTIONS,
-} from './sidebarData';
+import { naacNavItems, NAAC_QUICK_LINK_SECTIONS } from './sidebarData';
 
 const DEFAULT_SECTION = 'iqac-composition';
 
@@ -45,8 +40,6 @@ export default function NaacPage() {
     content = <AqarDocumentsPanel />;
   } else if (NAAC_QUICK_LINK_SECTIONS[activeKey]) {
     content = <NaacQuickLinksPanel key={activeKey} sectionKey={activeKey} />;
-  } else if (naacWipSectionTitles[activeKey]) {
-    content = <WorkInProgress title={naacWipSectionTitles[activeKey]} />;
   }
 
   return (

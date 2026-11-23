@@ -1,34 +1,11 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '../../../../lib/mongodb';
 import InfrastructureFacilities from '../../../../models/infrastructureFacilities';
-import { detectMediaType, isImageMediaType } from '@/app/lib/mediaTypes';
+import { splitInfrastructurePhotosAndFiles } from '@/app/lib/infrastructureFacilityData';
 
 function isActiveStatus(status) {
   if (status === undefined || status === null || status === '') return true;
   return Number(status) === 1;
-}
-
-function normalizeAttachments(attachments) {
-  if (!Array.isArray(attachments)) return [];
-  return attachments
-    .map((entry) => {
-      if (typeof entry === 'string') {
-        const url = entry.trim();
-        if (!url) return null;
-        const mediaType = detectMediaType(url, { allowAllFiles: true });
-        return { url, fileName: '', mediaType };
-      }
-      const url = entry?.url?.trim();
-      if (!url) return null;
-      const mediaType =
-        entry?.mediaType || detectMediaType(url, { allowAllFiles: true });
-      return {
-        url,
-        fileName: entry?.fileName?.trim() || '',
-        mediaType,
-      };
-    })
-    .filter(Boolean);
 }
 
 export async function GET(_req, { params }) {
@@ -46,9 +23,7 @@ export async function GET(_req, { params }) {
       return NextResponse.json({ success: false, message: 'Not found' }, { status: 404 });
     }
 
-    const attachments = normalizeAttachments(item.attachments);
-    const photos = attachments.filter((att) => isImageMediaType(att.mediaType, att.url));
-    const files = attachments.filter((att) => !isImageMediaType(att.mediaType, att.url));
+    const { photos, files } = splitInfrastructurePhotosAndFiles(item.attachments);
 
     return NextResponse.json({
       success: true,

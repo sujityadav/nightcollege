@@ -1,15 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import axios from 'axios';
 import { InputSwitch } from 'primereact/inputswitch';
 import { Toast } from 'primereact/toast';
 import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
 import CommonDataTable from '@/app/components/common/DataTable';
-import { NAAC_QUICK_LINK_SECTIONS } from '../constants';
+import { isNaacStructuredSection, NAAC_QUICK_LINK_SECTIONS } from '../constants';
 
 const rowId = (rowData) => String(rowData?._id ?? '');
+
+function formatMasterYearLabel(masterYear) {
+  if (!masterYear) return '-';
+  if (typeof masterYear === 'object' && masterYear.fromYear != null && masterYear.toYear != null) {
+    return `${masterYear.fromYear} – ${masterYear.toYear}`;
+  }
+  return '-';
+}
+
+function stripHtml(html) {
+  if (!html || typeof html !== 'string') return '-';
+  const text = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return text || '-';
+}
 
 function QuickLinkStatusSwitch({ rowData, onToggle }) {
   return (
@@ -22,6 +36,7 @@ function QuickLinkStatusSwitch({ rowData, onToggle }) {
 
 export default function NaacQuickLinksPanel({ sectionKey }) {
   const sectionTitle = NAAC_QUICK_LINK_SECTIONS[sectionKey] || 'NAAC';
+  const isStructured = isNaacStructuredSection(sectionKey);
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [totalRecords, setTotalRecords] = useState(0);
@@ -154,65 +169,102 @@ export default function NaacQuickLinksPanel({ sectionKey }) {
     });
   };
 
-  const columns = [
-    {
-      field: 'title',
-      header: 'Title',
-      sortable: true,
-      style: { minWidth: '7rem', maxWidth: '9rem' },
-      bodyClassName: 'truncate max-w-[9rem]',
-    },
-    {
-      field: 'sortOrder',
-      header: 'Sort Order',
-      sortable: true,
-      body: (rowData) => rowData.sortOrder ?? '-',
-      style: { minWidth: '5rem', width: '5rem' },
-      align: 'center',
-    },
-    {
-      field: 'type',
-      header: 'Type',
-      sortable: true,
-      style: { minWidth: '5rem', maxWidth: '6rem' },
-      bodyClassName: 'truncate max-w-[6rem]',
-    },
-    {
-      field: 'slug',
-      header: 'Slug',
-      sortable: true,
-      body: (rowData) => rowData.slug || '-',
-      style: { minWidth: '7rem', maxWidth: '9rem' },
-      bodyClassName: 'truncate max-w-[9rem]',
-    },
-    {
-      header: 'Status',
-      body: (rowData) => (
-        <QuickLinkStatusSwitch rowData={rowData} onToggle={handleStatusToggle} />
-      ),
-      style: { minWidth: '6rem' },
-    },
-    {
-      header: 'Action',
-      body: (rowData) => (
-        <div className="flex items-center justify-center gap-4">
-          <Link href={editHref(rowData._id)} className="leading-none" title="Edit">
-            <i className="pi pi-pen-to-square text-[18px]" />
-          </Link>
-          <button
-            type="button"
-            onClick={() => confirmDelete(rowData)}
-            className="cursor-pointer border-0 bg-transparent p-0 leading-none text-red-500"
-            title="Delete"
-          >
-            <i className="pi pi-trash text-[18px]" />
-          </button>
-        </div>
-      ),
-      align: 'center',
-      style: { minWidth: '6rem', background: '#fbf7dc' },
-    },
-  ];
+  const actionColumn = {
+    header: 'Action',
+    body: (rowData) => (
+      <div className="flex items-center justify-center gap-4">
+        <Link href={editHref(rowData._id)} className="leading-none" title="Edit">
+          <i className="pi pi-pen-to-square text-[18px]" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => confirmDelete(rowData)}
+          className="cursor-pointer border-0 bg-transparent p-0 leading-none text-red-500"
+          title="Delete"
+        >
+          <i className="pi pi-trash text-[18px]" />
+        </button>
+      </div>
+    ),
+    align: 'center',
+    style: { minWidth: '6rem', background: '#fbf7dc' },
+  };
+
+  const statusColumn = {
+    header: 'Status',
+    body: (rowData) => (
+      <QuickLinkStatusSwitch rowData={rowData} onToggle={handleStatusToggle} />
+    ),
+    style: { minWidth: '6rem' },
+  };
+
+  const yearColumn = {
+    field: 'masterYearId',
+    header: 'Year',
+    body: (rowData) => formatMasterYearLabel(rowData.masterYearId),
+    style: { minWidth: '6rem', maxWidth: '8rem' },
+    bodyClassName: 'truncate max-w-[8rem]',
+  };
+
+  const columns = useMemo(() => {
+    if (isStructured) {
+      return [
+        {
+          field: 'title',
+          header: 'Title',
+          sortable: true,
+          style: { minWidth: '7rem', maxWidth: '10rem' },
+          bodyClassName: 'truncate max-w-[10rem]',
+        },
+        {
+          field: 'description',
+          header: 'Description',
+          body: (rowData) => stripHtml(rowData.description),
+          style: { minWidth: '10rem', maxWidth: '14rem' },
+          bodyClassName: 'truncate max-w-[14rem]',
+        },
+        yearColumn,
+        statusColumn,
+        actionColumn,
+      ];
+    }
+
+    return [
+      {
+        field: 'title',
+        header: 'Title',
+        sortable: true,
+        style: { minWidth: '7rem', maxWidth: '9rem' },
+        bodyClassName: 'truncate max-w-[9rem]',
+      },
+      yearColumn,
+      {
+        field: 'sortOrder',
+        header: 'Sort Order',
+        sortable: true,
+        body: (rowData) => rowData.sortOrder ?? '-',
+        style: { minWidth: '5rem', width: '5rem' },
+        align: 'center',
+      },
+      {
+        field: 'type',
+        header: 'Type',
+        sortable: true,
+        style: { minWidth: '5rem', maxWidth: '6rem' },
+        bodyClassName: 'truncate max-w-[6rem]',
+      },
+      {
+        field: 'slug',
+        header: 'Slug',
+        sortable: true,
+        body: (rowData) => rowData.slug || '-',
+        style: { minWidth: '7rem', maxWidth: '9rem' },
+        bodyClassName: 'truncate max-w-[9rem]',
+      },
+      statusColumn,
+      actionColumn,
+    ];
+  }, [isStructured, handleStatusToggle]);
 
   return (
     <div className="min-w-0 flex-1">

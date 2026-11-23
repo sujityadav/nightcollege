@@ -1,3 +1,6 @@
+import { detectMediaType, isImageMediaType } from './mediaTypes';
+import { getQuickLinkDocumentViewType } from '../utils/quickLinkDocument';
+
 export function normalizePublicationAttachments(data) {
   if (!data) return [];
   if (Array.isArray(data.attachments) && data.attachments.length) {
@@ -5,22 +8,38 @@ export function normalizePublicationAttachments(data) {
       .map((entry) => {
         if (typeof entry === 'string') {
           const url = entry.trim();
-          return url ? { url, fileName: '', mediaType: 'File' } : null;
+          if (!url) return null;
+          const mediaType = detectMediaType(url, { allowAllFiles: true });
+          return { url, fileName: '', mediaType };
         }
         const url = entry?.url?.trim();
         if (!url) return null;
         return {
           url,
           fileName: entry?.fileName?.trim() || '',
-          mediaType: entry?.mediaType || 'File',
+          mediaType: entry?.mediaType || detectMediaType(url, { allowAllFiles: true }),
         };
       })
       .filter(Boolean);
   }
   if (data.photo?.trim()) {
-    return [{ url: data.photo.trim(), fileName: '', mediaType: 'Photo' }];
+    const url = data.photo.trim();
+    return [
+      {
+        url,
+        fileName: '',
+        mediaType: detectMediaType(url, { allowAllFiles: true }),
+      },
+    ];
   }
   return [];
+}
+
+export function splitPublicationPhotosAndFiles(data) {
+  const all = normalizePublicationAttachments(data);
+  const photos = all.filter((att) => isImageMediaType(att.mediaType, att.url));
+  const files = all.filter((att) => !isImageMediaType(att.mediaType, att.url));
+  return { photos, files };
 }
 
 export function validatePublicationData(data) {
@@ -48,4 +67,27 @@ export function fileDisplayName(file) {
   } catch {
     return 'Download file';
   }
+}
+
+export function getPublicationFileViewType(file) {
+  const url = file?.url || '';
+  const fileName = file?.fileName || '';
+  const direct = getQuickLinkDocumentViewType(url, fileName);
+  if (direct) return direct;
+  if (url && !fileName) {
+    return getQuickLinkDocumentViewType(url, fileDisplayName(file));
+  }
+  return null;
+}
+
+export function isPublicationFilePreviewable(file) {
+  return Boolean(getPublicationFileViewType(file));
+}
+
+export function publicationFilePageUrl(publicationId, fileIndex) {
+  return `/college-publication/${publicationId}/file/${fileIndex}`;
+}
+
+export function publicationInlineFileUrl(publicationId, fileIndex) {
+  return `/api/college-publication/public/${publicationId}/file/${fileIndex}`;
 }

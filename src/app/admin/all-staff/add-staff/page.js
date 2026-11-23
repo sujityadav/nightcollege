@@ -92,6 +92,10 @@ export default function AddStaff() {
       reset({
         name: staff?.name,
         designation: staff?.designation,
+        sortNumber:
+          staff?.sortNumber !== undefined && staff?.sortNumber !== null
+            ? String(staff.sortNumber)
+            : '',
         details: staff?.details || '',
       });
       setEditorContent(staff?.details || '');
@@ -157,6 +161,7 @@ export default function AddStaff() {
   };
 
   const onSubmit = async (formData) => {
+    const { sortNumber: sortNumberInput, ...formFields } = formData;
     if (!staffType) {
       setStaffTypeError('Type is required');
       return;
@@ -182,15 +187,24 @@ export default function AddStaff() {
         resumeUrl = await uploadMediaFile(resumeFile, resumePreview);
       }
 
+      const sortRaw = sortNumberInput;
+      const sortParsed =
+        sortRaw === '' || sortRaw === undefined || sortRaw === null
+          ? undefined
+          : Number(sortRaw);
+      const sortNumber =
+        sortParsed !== undefined && !Number.isNaN(sortParsed) ? sortParsed : undefined;
+
       const payload = {
         data: {
-          ...formData,
+          ...formFields,
           details: editorContent,
           joiningDate,
           staffType,
           photo: photoUrl,
           resume: resumeUrl,
           resumeFileName: resumeUrl ? resumeFile?.name || resumeFileName : '',
+          ...(sortNumber !== undefined ? { sortNumber } : {}),
         },
         ...(staffId && { _id: staffId }),
       };
@@ -268,6 +282,26 @@ export default function AddStaff() {
               />
               {errors.designation && (
                 <span className="text-red-500 text-sm">{errors.designation.message}</span>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className={fieldLabelClass}>Sort number</label>
+              <InputText
+                {...register('sortNumber', {
+                  validate: (value) => {
+                    if (value === '' || value == null) return true;
+                    const n = Number(value);
+                    return !Number.isNaN(n) || 'Enter a valid number';
+                  },
+                })}
+                type="number"
+                inputMode="numeric"
+                placeholder="Lower numbers appear first on the site"
+                className="border rounded-none"
+              />
+              {errors.sortNumber && (
+                <span className="text-red-500 text-sm">{errors.sortNumber.message}</span>
               )}
             </div>
 

@@ -18,6 +18,8 @@ export interface INaacLink extends Document {
   minutesDocumentName?: string;
   actionTakenReportUrl?: string;
   actionTakenReportName?: string;
+  description?: string;
+  masterYearId?: mongoose.Types.ObjectId | string;
 }
 
 const NaacLinkSchema = new Schema<INaacLink>(
@@ -41,6 +43,8 @@ const NaacLinkSchema = new Schema<INaacLink>(
     minutesDocumentName: { type: String, default: '' },
     actionTakenReportUrl: { type: String, default: '' },
     actionTakenReportName: { type: String, default: '' },
+    description: { type: String, default: '' },
+    masterYearId: { type: Schema.Types.ObjectId, ref: 'MasterYear', default: null },
   },
   { timestamps: true }
 );
@@ -53,7 +57,10 @@ NaacLinkSchema.index(
   }
 );
 
-const NaacLink =
-  mongoose.models.NaacLink || mongoose.model<INaacLink>('NaacLink', NaacLinkSchema);
+if (mongoose.models.NaacLink) {
+  delete mongoose.models.NaacLink;
+}
+
+const NaacLink = mongoose.model<INaacLink>('NaacLink', NaacLinkSchema);
 
 export default NaacLink;

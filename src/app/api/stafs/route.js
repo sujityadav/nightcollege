@@ -56,11 +56,40 @@ export async function GET(req) {
     // Count total records for pagination
     const totalRecords = await Staff.countDocuments(filter);
 
-    // Fetch data with pagination + sorting
-    const entries = await Staff.find(filter)
-      .sort({ [sortField]: sortOrder })
-      .skip((page - 1) * limit)
-      .limit(limit);
+    // Fetch data with pagination + sorting (missing sortNumber sorts last)
+    const skip = (page - 1) * limit;
+    let entries;
+    if (sortField === "StaffData.data.sortNumber") {
+      const sentinel =
+        sortOrder === 1 ? 999999999 : -999999999;
+      entries = await Staff.aggregate([
+        { $match: filter },
+        {
+          $addFields: {
+            __sortNum: {
+              $cond: {
+                if: {
+                  $and: [
+                    { $ne: [{ $type: "$StaffData.data.sortNumber" }, "missing"] },
+                    { $ne: ["$StaffData.data.sortNumber", null] },
+                  ],
+                },
+                then: "$StaffData.data.sortNumber",
+                else: sentinel,
+              },
+            },
+          },
+        },
+        { $sort: { __sortNum: sortOrder, createdAt: -1 } },
+        { $skip: skip },
+        { $limit: limit },
+      ]);
+    } else {
+      entries = await Staff.find(filter)
+        .sort({ [sortField]: sortOrder })
+        .skip(skip)
+        .limit(limit);
+    }
 
     return NextResponse.json(
       { success: true, data: entries, totalRecords },

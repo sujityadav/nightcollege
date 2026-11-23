@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '../../../../lib/mongodb';
 import CollegePublication from '../../../../models/collegePublication';
 import MasterYear from '../../../../models/masterYear';
-import { normalizePublicationAttachments } from '../../../../lib/collegePublicationData';
+import { splitPublicationPhotosAndFiles } from '../../../../lib/collegePublicationData';
 
 export async function GET(_req, { params }) {
   try {
@@ -23,6 +23,8 @@ export async function GET(_req, { params }) {
       }
     }
 
+    const { photos, files } = splitPublicationPhotosAndFiles(item);
+
     return NextResponse.json({
       success: true,
       data: {
@@ -32,7 +34,8 @@ export async function GET(_req, { params }) {
         sortOrder: Number(item.sortOrder) || 0,
         masterYearId: item.masterYearId ? String(item.masterYearId) : '',
         yearLabel,
-        files: normalizePublicationAttachments(item),
+        photos,
+        files,
       },
     });
   } catch (error) {

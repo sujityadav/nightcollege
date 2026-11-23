@@ -47,12 +47,12 @@ export default function CollegePublicationDetailPage() {
             { label: 'College Publication', url: '/college-publication' },
           ]}
         />
-        <main className="mb-5 px300 py-8">
-          <div className="animate-pulse space-y-4 rounded-lg bg-white p-8 shadow-[0_4px_18px_rgba(20,58,119,0.10)]">
+        <div className="px300 py-10">
+          <div className="animate-pulse space-y-4">
             <div className="h-8 w-2/3 rounded bg-[#e8edf5]" />
-            <div className="h-24 rounded bg-[#e8edf5]" />
+            <div className="h-64 rounded bg-[#e8edf5]" />
           </div>
-        </main>
+        </div>
       </>
     );
   }
@@ -67,12 +67,12 @@ export default function CollegePublicationDetailPage() {
             { label: 'College Publication', url: '/college-publication' },
           ]}
         />
-        <main className="mb-5 px300 py-10 text-center">
+        <div className="px300 py-10 text-center">
           <p className="mb-4 text-[#6C768B]">{error || 'Publication not found'}</p>
           <Link href="/college-publication" className="text-primarycolor underline">
             Back to publications
           </Link>
-        </main>
+        </div>
       </>
     );
   }
@@ -87,9 +87,11 @@ export default function CollegePublicationDetailPage() {
           { label: publication.title, url: '' },
         ]}
       />
-      <main className="mb-5 px300">
-        <PublicationDetailContent publication={publication} />
-      </main>
+      <div className="w-full">
+        <div className="px300">
+          <PublicationDetailContent publication={publication} />
+        </div>
+      </div>
     </>
   );
 }

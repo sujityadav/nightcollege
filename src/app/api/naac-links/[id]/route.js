@@ -7,7 +7,7 @@ export async function GET(req, { params }) {
   try {
     const { id } = await params;
     await connectDB();
-    const data = await NaacLink.findById(id);
+    const data = await NaacLink.findById(id).populate('masterYearId', 'fromYear toYear');
     return data
       ? NextResponse.json({ success: true, data })
       : NextResponse.json({ success: false, message: 'Not found' }, { status: 404 });

@@ -27,7 +27,6 @@ export default function StudentCornerDetailContent({ item }) {
 
         {item?.files?.length ? (
           <div className="border-t border-[#E7EDF7] pt-6">
-            <h2 className="mb-4 text-lg font-[600] text-[#1B212F]">Files</h2>
             <ul className="m-0 list-none space-y-2 p-0">
               {item.files.map((file, index) => {
                 const name = fileDisplayName(file);

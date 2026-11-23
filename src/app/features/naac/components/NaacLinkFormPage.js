@@ -12,6 +12,7 @@ import { Toast } from 'primereact/toast';
 import { RadioButton } from 'primereact/radiobutton';
 import { InputSwitch } from 'primereact/inputswitch';
 import { Calendar } from 'primereact/calendar';
+import { Dropdown } from 'primereact/dropdown';
 import TextEditor from '@/app/components/common/editor';
 import MediaUpload, {
   uploadDocumentFile,
@@ -27,6 +28,7 @@ import { usePageBreadcrumbs } from '@/app/hooks/usePageBreadcrumbs';
 import {
   isNaacQuickLinkSection,
   isIqacMeetingsSection,
+  isNaacStructuredSection,
   NAAC_QUICK_LINK_SECTIONS,
 } from '@/app/features/naac/constants';
 
@@ -104,8 +106,19 @@ export default function NaacLinkFormPage() {
     : '/admin/naac';
   const isEditMode = Boolean(id);
   const isIqacMeetings = isIqacMeetingsSection(section);
+  const isStructured = isNaacStructuredSection(section);
   const titleValue = watch('title');
   const slugValue = watch('slug');
+  const [masterYearId, setMasterYearId] = useState('');
+  const [yearOptions, setYearOptions] = useState([]);
+  const [yearError, setYearError] = useState('');
+  const [description, setDescription] = useState('');
+  const [descriptionError, setDescriptionError] = useState('');
+  const [structuredMediaFile, setStructuredMediaFile] = useState(null);
+  const [structuredMediaPreview, setStructuredMediaPreview] = useState('');
+  const [structuredMediaName, setStructuredMediaName] = useState('');
+  const [structuredMediaType, setStructuredMediaType] = useState('File');
+  const [structuredMediaError, setStructuredMediaError] = useState('');
 
   const applySlugFromTitle = (title) => {
     if (title?.trim() && slugAutoSyncRef.current) {
@@ -131,16 +144,33 @@ export default function NaacLinkFormPage() {
   }, [isEditMode, section, router]);
 
   useEffect(() => {
-    if (isIqacMeetings) {
-      setType('Document');
-    }
-  }, [isIqacMeetings]);
+    const loadYears = async () => {
+      try {
+        const response = await axios.get('/api/master-years', { params: { page: 1, limit: 200 } });
+        const years = response.data?.data || [];
+        setYearOptions(
+          years.map((year) => ({
+            label: `${year.fromYear} – ${year.toYear}`,
+            value: year._id,
+          }))
+        );
+      } catch {
+        toast.current?.show({
+          severity: 'error',
+          summary: 'Error',
+          detail: 'Could not load years',
+          life: 3000,
+        });
+      }
+    };
+    loadYears();
+  }, []);
 
   useEffect(() => {
-    if (type === 'Content' && !isIqacMeetings) {
+    if (type === 'Content') {
       applySlugFromTitle(titleValue);
     }
-  }, [titleValue, type, isIqacMeetings, setValue]);
+  }, [titleValue, type, setValue]);
 
   useEffect(() => {
     if (!id) return;
@@ -174,6 +204,12 @@ export default function NaacLinkFormPage() {
         );
         setActionReportFile(null);
         setStatus(item.status ?? true);
+        setDescription(item.description || '');
+        setMasterYearId(item.masterYearId?._id || item.masterYearId || '');
+        setStructuredMediaPreview(item.documentUrl || '');
+        setStructuredMediaName(item.documentName || '');
+        setStructuredMediaType(detectMediaType(item.documentUrl || '', { allowAllFiles: true }));
+        setStructuredMediaFile(null);
         setLoadedSection(item.section || sectionParam || '');
         slugAutoSyncRef.current = !(item.slug || '').trim();
       } catch {
@@ -227,6 +263,26 @@ export default function NaacLinkFormPage() {
   };
 
   const validateTypeFields = (formData) => {
+    if (!masterYearId) {
+      setYearError('Year is required');
+      return 'Year is required';
+    }
+    setYearError('');
+
+    if (isStructured) {
+      if (!description?.trim() || description === '<p><br></p>') {
+        setDescriptionError('Description is required');
+        return 'Description is required';
+      }
+      setDescriptionError('');
+      if (!structuredMediaFile && !structuredMediaPreview) {
+        setStructuredMediaError('File is required');
+        return 'File is required';
+      }
+      setStructuredMediaError('');
+      return null;
+    }
+
     if (isIqacMeetings) {
       if (!meetingDate) {
         setMeetingDateError('Meeting date is required');
@@ -243,7 +299,6 @@ export default function NaacLinkFormPage() {
         return 'Action taken report file is required';
       }
       setActionReportError('');
-      return null;
     }
 
     if (type === 'Content') {
@@ -298,8 +353,13 @@ export default function NaacLinkFormPage() {
       let minutesDocumentName = minutesName;
       let actionTakenReportUrl = actionReportPreview;
       let actionTakenReportName = actionReportName;
+      let structuredDocumentUrl = structuredMediaPreview;
+      let structuredDocumentName = structuredMediaName;
 
-      if (isIqacMeetings) {
+      if (isStructured) {
+        structuredDocumentUrl = await uploadDocumentFile(structuredMediaFile, structuredMediaPreview);
+        structuredDocumentName = structuredMediaFile?.name || structuredMediaName || '';
+      } else if (isIqacMeetings) {
         minutesDocumentUrl = await uploadDocumentFile(minutesFile, minutesPreview);
         minutesDocumentName = minutesFile?.name || minutesName || '';
         actionTakenReportUrl = await uploadDocumentFile(actionReportFile, actionReportPreview);
@@ -321,15 +381,25 @@ export default function NaacLinkFormPage() {
 
       const payload = {
         title: formData.title.trim(),
-        type: isIqacMeetings ? 'Document' : type,
+        type: isStructured ? 'Document' : type,
         section,
         sortOrder: Number(formData.sortOrder),
         status,
+        masterYearId,
         slug: type === 'Content' ? formData.slug.trim() : '',
         content: type === 'Content' ? content : '',
         linkUrl: type === 'Link' ? formData.linkUrl.trim() : '',
-        documentUrl: type === 'Document' || isIqacMeetings ? uploadedDocumentUrl : '',
-        documentName: type === 'Document' || isIqacMeetings ? uploadedDocumentName : '',
+        description: isStructured ? description : '',
+        documentUrl: isStructured
+          ? structuredDocumentUrl
+          : type === 'Document'
+            ? uploadedDocumentUrl
+            : '',
+        documentName: isStructured
+          ? structuredDocumentName
+          : type === 'Document'
+            ? uploadedDocumentName
+            : '',
         meetingDate: isIqacMeetings && meetingDate ? meetingDate.toISOString() : '',
         minutesDocumentUrl: isIqacMeetings ? minutesDocumentUrl : '',
         minutesDocumentName: isIqacMeetings ? minutesDocumentName : '',
@@ -396,8 +466,8 @@ export default function NaacLinkFormPage() {
             <label className={fieldLabelClass}>
               Type <span className="text-red-500">*</span>
             </label>
-            {isIqacMeetings ? (
-              <p className="text-sm text-[#494E5F]">Document (Minutes &amp; Action Taken Report)</p>
+            {isStructured ? (
+              <p className="text-sm text-[#494E5F]">Document upload with title and description</p>
             ) : (
             <div className="flex flex-wrap gap-6">
               {TYPE_OPTIONS.map((option) => (
@@ -430,6 +500,74 @@ export default function NaacLinkFormPage() {
             </div>
             )}
           </div>
+
+          <div className="flex flex-col gap-1">
+            <label className={fieldLabelClass}>
+              Year <span className="text-red-500">*</span>
+            </label>
+            <Dropdown
+              value={masterYearId}
+              options={yearOptions}
+              optionLabel="label"
+              optionValue="value"
+              onChange={(event) => {
+                setMasterYearId(event.value);
+                setYearError('');
+              }}
+              placeholder="Select year"
+              className="w-full border rounded-none"
+            />
+            {yearError && <span className="text-red-500 text-sm">{yearError}</span>}
+          </div>
+
+          {isStructured && (
+            <>
+              <div className="flex flex-col gap-1">
+                <label className={fieldLabelClass}>
+                  Description <span className="text-red-500">*</span>
+                </label>
+                <TextEditor
+                  value={description}
+                  setEditorContent={setDescription}
+                  onChange={(value) => {
+                    setDescription(value);
+                    setDescriptionError('');
+                  }}
+                />
+                {descriptionError && <span className="text-red-500 text-sm">{descriptionError}</span>}
+              </div>
+
+              <MediaUpload
+                required
+                allowAllFiles
+                label="File Upload"
+                maxSizeMB={DEFAULT_MAX_MEDIA_SIZE_MB}
+                previewUrl={structuredMediaPreview}
+                mediaType={structuredMediaType}
+                file={structuredMediaFile}
+                fileName={structuredMediaName}
+                error={structuredMediaError}
+                onChange={({ file, previewUrl, mediaType }) => {
+                  setStructuredMediaFile(file);
+                  setStructuredMediaPreview(previewUrl);
+                  if (file?.name) setStructuredMediaName(file.name);
+                  if (mediaType) setStructuredMediaType(mediaType);
+                  setStructuredMediaError('');
+                }}
+                onClear={() => {
+                  setStructuredMediaFile(null);
+                  setStructuredMediaPreview('');
+                  setStructuredMediaName('');
+                  setStructuredMediaType('File');
+                  setStructuredMediaError('');
+                }}
+                onError={(message) => {
+                  setStructuredMediaError(message);
+                  toast.current?.show({ severity: 'warn', summary: 'Upload', detail: message, life: 3000 });
+                }}
+              />
+            </>
+          )}
 
           {isIqacMeetings && (
             <>
@@ -513,7 +651,7 @@ export default function NaacLinkFormPage() {
             </>
           )}
 
-          {type === 'Content' && !isIqacMeetings && (
+          {type === 'Content' && !isStructured && (
             <div className="flex flex-col gap-1">
               <label className={fieldLabelClass}>
                 Slug <span className="text-red-500">*</span>
@@ -568,7 +706,7 @@ export default function NaacLinkFormPage() {
             )}
           </div>
 
-          {type === 'Content' && (
+          {type === 'Content' && !isStructured && (
             <div className="flex flex-col gap-1">
               <label className={fieldLabelClass}>
                 Content <span className="text-red-500">*</span>
@@ -579,7 +717,7 @@ export default function NaacLinkFormPage() {
             </div>
           )}
 
-          {type === 'Link' && (
+          {type === 'Link' && !isStructured && (
             <div className="flex flex-col gap-1">
               <label className={fieldLabelClass}>
                 Link <span className="text-red-500">*</span>
@@ -599,7 +737,7 @@ export default function NaacLinkFormPage() {
             </div>
           )}
 
-          {type === 'Document' && !isIqacMeetings && (
+          {type === 'Document' && !isIqacMeetings && !isStructured && (
             <div className="flex flex-col gap-1">
               <label className={fieldLabelClass}>
                 Document Upload <span className="text-red-500">*</span>

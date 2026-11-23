@@ -1,27 +1,13 @@
 'use client';
 
-import { format } from 'date-fns';
+import Link from 'next/link';
 import PhotoGalleria from '@/app/components/galleria/index';
+import {
+  fileDisplayName,
+  infrastructureFilePageUrl,
+  isInfrastructureFilePreviewable,
+} from '@/app/lib/infrastructureFacilityData';
 import 'suneditor/dist/css/suneditor.min.css';
-
-function formatDate(value) {
-  if (!value) return '';
-  try {
-    return format(new Date(value), 'dd MMM, yyyy');
-  } catch {
-    return '';
-  }
-}
-
-function fileDisplayName(file) {
-  if (file?.fileName) return file.fileName;
-  try {
-    const parts = file.url.split('/');
-    return decodeURIComponent(parts[parts.length - 1] || 'Download file');
-  } catch {
-    return 'Download file';
-  }
-}
 
 export default function InfrastructureDetailContent({ facility }) {
   const galleryImages = (facility?.photos || []).map((file, index) => ({
@@ -31,14 +17,7 @@ export default function InfrastructureDetailContent({ facility }) {
     title: file.fileName || `Photo ${index + 1}`,
   }));
 
-  const dateFrom = formatDate(facility?.fromDate);
-  const dateTo = formatDate(facility?.toDate);
-  const dateRange =
-    dateFrom && dateTo && dateFrom !== dateTo ? `${dateFrom} – ${dateTo}` : dateFrom || dateTo;
-
-  const hasSidebarMeta = Boolean(
-    facility?.smallDescription || dateRange || facility?.files?.length
-  );
+  const hasSidebarMeta = Boolean(facility?.smallDescription || facility?.files?.length);
 
   return (
     <div className="py-8 sm:py-10">
@@ -61,31 +40,42 @@ export default function InfrastructureDetailContent({ facility }) {
               </p>
             ) : null}
 
-            {dateRange ? (
-              <div className="flex items-center gap-3 text-sm text-[#4B586E] sm:text-[15px]">
-                <i className="pi pi-calendar text-primarycolor" aria-hidden="true" />
-                <p className="m-0">{dateRange}</p>
-              </div>
-            ) : null}
-
             {facility?.files?.length ? (
               <div className="space-y-2 border-t border-[#E7EDF7] pt-5">
                 <h2 className="m-0 text-base font-[600] text-[#1B212F]">Downloads</h2>
                 <ul className="m-0 list-none space-y-2 p-0">
-                  {facility.files.map((file) => (
-                    <li key={file.url}>
-                      <a
-                        href={file.url}
-                        download={file.fileName || undefined}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="arrow-link inline-flex"
-                      >
-                        {fileDisplayName(file)}
-                        <span className="arrow" />
-                      </a>
-                    </li>
-                  ))}
+                  {facility.files.map((file, index) => {
+                    const name = fileDisplayName(file);
+                    if (isInfrastructureFilePreviewable(file) && facility?.id) {
+                      return (
+                        <li key={`${file.url}-${index}`}>
+                          <Link
+                            href={infrastructureFilePageUrl(facility.id, index)}
+                            className="arrow-link inline-flex"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {name}
+                            <span className="arrow" />
+                          </Link>
+                        </li>
+                      );
+                    }
+                    return (
+                      <li key={`${file.url}-${index}`}>
+                        <a
+                          href={file.url}
+                          download={file.fileName || undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="arrow-link inline-flex"
+                        >
+                          {name}
+                          <span className="arrow" />
+                        </a>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : null}

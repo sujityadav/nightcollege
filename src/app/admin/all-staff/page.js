@@ -24,8 +24,8 @@ export default function AllStaffPage() {
     rows: 10,
     page: 1,
     search: '',
-    sortField: 'createdAt',
-    sortOrder: -1,
+    sortField: 'StaffData.data.sortNumber',
+    sortOrder: 1,
   });
   const toast = useRef(null);
 
@@ -100,6 +100,16 @@ export default function AllStaffPage() {
   const formatDate = (value) => (value ? format(new Date(value), 'dd MMM yyyy') : '-');
 
   const columns = [
+    {
+      header: 'Sort #',
+      sortable: true,
+      sortField: 'StaffData.data.sortNumber',
+      body: (rowData) => {
+        const n = rowData?.StaffData?.data?.sortNumber;
+        return n !== undefined && n !== null && !Number.isNaN(Number(n)) ? String(n) : '—';
+      },
+      style: { minWidth: '5rem' },
+    },
     {
       header: 'Photo',
       body: (rowData) => {

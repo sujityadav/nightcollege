@@ -12,9 +12,4 @@ export const naacNavItems = [
   { label: 'Gender Audit', key: 'gender-audit' },
 ];
 
-export const naacWipSectionTitles = {
-  'naac-accreditation': 'NAAC Accreditation & Assessment Certificate',
-  ssr: 'SSR (Self-Study Report)',
-};
-
 export { NAAC_QUICK_LINK_SECTIONS };

@@ -6,6 +6,13 @@ const ALLOWED_STAFF_TYPES = new Set(['Teaching', 'Non Teaching']);
 
 function mapStaffRow(entry) {
   const data = entry?.StaffData?.data || {};
+  const rawSort = data.sortNumber;
+  let sortNumber;
+  if (rawSort !== undefined && rawSort !== null && rawSort !== '') {
+    const n = Number(rawSort);
+    sortNumber = Number.isNaN(n) ? undefined : n;
+  }
+
   return {
     id: String(entry._id),
     name: data.name?.trim() || '',
@@ -15,6 +22,7 @@ function mapStaffRow(entry) {
     resume: data.resume?.trim() || '',
     resumeFileName: data.resumeFileName?.trim() || 'Resume',
     staffType: data.staffType?.trim() || '',
+    ...(sortNumber !== undefined ? { sortNumber } : {}),
   };
 }
 
@@ -35,11 +43,16 @@ export async function GET(req) {
       filter['StaffData.data.staffType'] = staffType;
     }
 
-    const entries = await Staff.find(filter).sort({ createdAt: -1 }).limit(500).lean();
+    const entries = await Staff.find(filter).limit(500).lean();
 
-    const data = entries
-      .map(mapStaffRow)
-      .filter((item) => item.name || item.designation || item.bio || item.photo);
+    const mapped = entries.map(mapStaffRow).filter((item) => item.name || item.designation || item.bio || item.photo);
+
+    const data = mapped.sort((a, b) => {
+      const na = typeof a.sortNumber === 'number' && !Number.isNaN(a.sortNumber) ? a.sortNumber : Infinity;
+      const nb = typeof b.sortNumber === 'number' && !Number.isNaN(b.sortNumber) ? b.sortNumber : Infinity;
+      if (na !== nb) return na - nb;
+      return 0;
+    });
 
     return NextResponse.json({ success: true, data });
   } catch (error) {
