@@ -7,6 +7,7 @@ import axios from 'axios';
 import { Dropdown } from 'primereact/dropdown';
 import SubBanner from '@/app/features/sub-banner';
 import CommitteeDetailContent from '@/app/components/committees/CommitteeDetailContent';
+import { pickDefaultCommitteeYearRecordId } from '@/app/lib/committeeData';
 
 export default function CommitteeDetailPage() {
   const params = useParams();
@@ -31,30 +32,18 @@ export default function CommitteeDetailPage() {
         setLoading(true);
         setError('');
 
-        const [yearsResponse, titleResponse] = await Promise.all([
-          axios.get('/api/commities/public/years'),
-          axios.get(`/api/commities/public/title/${slug}`),
-        ]);
-
-        if (!yearsResponse.data?.success) {
-          throw new Error(yearsResponse.data?.message || 'Unable to load years');
+        const titleResponse = await axios.get(`/api/commities/public/title/${slug}`);
+        if (!titleResponse.data?.success) {
+          throw new Error(titleResponse.data?.message || 'Not found');
         }
 
-        const years = yearsResponse.data.data || [];
+        const titleData = titleResponse.data.data;
+        const years = titleData?.years || [];
         setYearEntries(years);
+        setPageTitle(titleData?.title || 'Committee');
 
-        const titleFromSlug = titleResponse.data?.success
-          ? titleResponse.data.data?.title
-          : '';
-
-        const initialId =
-          recordIdFromQuery ||
-          years.find((entry) => entry.slug === slug)?.id ||
-          years[0]?.id ||
-          '';
-
+        const initialId = pickDefaultCommitteeYearRecordId(years, recordIdFromQuery);
         setSelectedRecordId(initialId);
-        setPageTitle(titleFromSlug || years.find((entry) => entry.id === initialId)?.title || 'Committee');
       } catch (err) {
         setError(err.response?.data?.message || err.message || 'Not found');
         setYearEntries([]);
@@ -101,10 +90,8 @@ export default function CommitteeDetailPage() {
 
   const handleYearChange = (event) => {
     const nextId = event.value;
-    const entry = yearEntries.find((item) => item.id === nextId);
     setSelectedRecordId(nextId);
-    const nextSlug = entry?.slug || slug;
-    router.replace(`/committees/${nextSlug}?id=${nextId}`, { scroll: false });
+    router.replace(`/committees/${slug}?id=${nextId}`, { scroll: false });
   };
 
   if (loading) {

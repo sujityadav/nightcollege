@@ -1,38 +1,31 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '../../../lib/mongodb';
 import Commities from '../../../models/commities';
-import { committeeTitleToSlug, getCommitteePayload } from '../../../lib/committeeData';
+import { buildCommitteeGroups } from '../../../lib/committeeGroups';
+import { listPublicYearEntriesForGroup } from '../../../lib/committeeYearsServer';
+import { pickDefaultCommitteeYearRecordId } from '../../../lib/committeeData';
 
 export async function GET() {
   try {
     await connectDB();
-    const docs = await Commities.find({})
-      .sort({ 'CommitiesData.data.sortOrder': 1, createdAt: -1 })
-      .lean();
+    const docs = await Commities.find({}).lean();
+    const groups = buildCommitteeGroups(docs);
 
-    const bySlug = new Map();
+    const list = [];
+    for (const group of groups) {
+      const years = await listPublicYearEntriesForGroup(group, docs);
+      if (!years.length) continue;
 
-    for (const doc of docs) {
-      const data = getCommitteePayload(doc);
-      const title = data.title?.trim();
-      if (!title) continue;
-
-      const slug = committeeTitleToSlug(title);
-      if (!slug) continue;
-
-      if (!bySlug.has(slug)) {
-        bySlug.set(slug, {
-          id: String(doc._id),
-          title,
-          slug,
-          sortOrder: Number(data.sortOrder) || 0,
-        });
-      }
+      list.push({
+        id: pickDefaultCommitteeYearRecordId(years),
+        parentId: group.parentId,
+        title: group.title,
+        slug: group.slug,
+        sortOrder: group.sortOrder,
+      });
     }
 
-    const list = Array.from(bySlug.values()).sort(
-      (a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title)
-    );
+    list.sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title));
 
     return NextResponse.json({ success: true, data: list });
   } catch (error) {

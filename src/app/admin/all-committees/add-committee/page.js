@@ -1,37 +1,18 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useSelector } from 'react-redux';
 import axios from 'axios';
 import { InputText } from 'primereact/inputtext';
 import { Button } from 'primereact/button';
-import { Dropdown } from 'primereact/dropdown';
 import { Toast } from 'primereact/toast';
 import Link from 'next/link';
-import TextEditor from '@/app/components/common/editor';
-import MediaUpload, {
-  DEFAULT_MAX_MEDIA_SIZE_MB,
-  detectMediaType,
-  uploadMediaFile,
-} from '@/app/components/common/MediaUpload';
-
-function formatMasterYearOption(year) {
-  return `${year.fromYear} – ${year.toYear}`;
-}
+import { getCommitteePayload, isCommitteeParentData, isCommitteeYearData } from '@/app/lib/committeeData';
 
 export default function AddCommitteePage() {
-  const { register, handleSubmit, setValue, formState: { errors }, reset } = useForm();
-  const [editorContent, setEditorContent] = useState('');
-  const [masterYearId, setMasterYearId] = useState('');
-  const [yearOptions, setYearOptions] = useState([]);
-  const [yearError, setYearError] = useState('');
-  const [mediaFile, setMediaFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [fileName, setFileName] = useState('');
-  const [mediaType, setMediaType] = useState('File');
-  const [mediaError, setMediaError] = useState('');
+  const { register, handleSubmit, formState: { errors }, reset } = useForm();
   const [loading, setLoading] = useState(false);
 
   const user = useSelector((state) => state.auth.user);
@@ -40,34 +21,6 @@ export default function AddCommitteePage() {
   const searchParams = useSearchParams();
   const committeeId = searchParams.get('id');
   const isUpdateMode = Boolean(committeeId);
-
-  const handleEditorChange = (value) => {
-    setEditorContent(value);
-    setValue('largeDescription', value);
-  };
-
-  useEffect(() => {
-    const loadYears = async () => {
-      try {
-        const response = await axios.get('/api/master-years', { params: { page: 1, limit: 200 } });
-        const activeYears = (response.data.data || []).filter((year) => year.status !== false);
-        setYearOptions(
-          activeYears.map((year) => ({
-            label: formatMasterYearOption(year),
-            value: year._id,
-          }))
-        );
-      } catch {
-        toast.current?.show({
-          severity: 'error',
-          summary: 'Error',
-          detail: 'Could not load master years',
-          life: 3000,
-        });
-      }
-    };
-    loadYears();
-  }, []);
 
   useEffect(() => {
     if (!committeeId) return;
@@ -81,21 +34,17 @@ export default function AddCommitteePage() {
         });
 
         const event = res.data.data?.[0];
-        const data = event?.CommitiesData?.data || {};
+        const data = getCommitteePayload(event) || {};
+
+        if (isCommitteeYearData(data) && !isCommitteeParentData(data)) {
+          router.replace(`/admin/all-committees/view-committee?id=${committeeId}`);
+          return;
+        }
 
         reset({
           title: data.title || '',
           sortOrder: data.sortOrder ?? '',
-          smallDescription: data.smallDescription || '',
-          largeDescription: data.largeDescription || '',
         });
-        setEditorContent(data.largeDescription || '');
-        setMasterYearId(data.masterYearId?._id || data.masterYearId || '');
-        setPreviewUrl(data.fileUrl || '');
-        setFileName(data.fileName || '');
-        setMediaType(detectMediaType(data.fileUrl || '', { allowAllFiles: true }));
-        setMediaFile(null);
-        setMediaError('');
       } catch {
         toast.current?.show({
           severity: 'error',
@@ -111,53 +60,15 @@ export default function AddCommitteePage() {
     fetchCommittee();
   }, [committeeId, reset, user?.token]);
 
-  const handleMediaChange = useCallback(({ file, previewUrl: nextPreview, mediaType: nextType }) => {
-    setMediaFile(file);
-    setPreviewUrl(nextPreview);
-    if (file?.name) setFileName(file.name);
-    if (nextType) setMediaType(nextType);
-    setMediaError('');
-  }, []);
-
-  const handleMediaClear = useCallback(() => {
-    setMediaFile(null);
-    setPreviewUrl('');
-    setFileName('');
-    setMediaType('File');
-    setMediaError('');
-  }, []);
-
   const onSubmit = async (formData) => {
-    if (!masterYearId) {
-      setYearError('Year is required');
-      return;
-    }
-    setYearError('');
-
-    if (!previewUrl && !mediaFile) {
-      setMediaError('File is required');
-      return;
-    }
-
     setLoading(true);
     try {
-      const uploadedUrl = await uploadMediaFile(mediaFile, previewUrl);
-      if (!uploadedUrl) {
-        setMediaError('File is required');
-        setLoading(false);
-        return;
-      }
-
       const payload = {
         data: {
           title: formData.title.trim(),
           sortOrder: Number(formData.sortOrder),
-          smallDescription: formData.smallDescription.trim(),
-          largeDescription: editorContent,
-          masterYearId,
-          fileUrl: uploadedUrl,
-          fileName: mediaFile?.name || fileName || '',
-          mediaType: mediaType || detectMediaType(uploadedUrl, { allowAllFiles: true }),
+          recordType: 'committee',
+          hasActivities: true,
         },
       };
 
@@ -178,21 +89,16 @@ export default function AddCommitteePage() {
         toast.current.show({
           severity: 'success',
           summary: committeeId ? 'Updated' : 'Saved',
-          detail: `Committee ${committeeId ? 'updated' : 'saved'} successfully`,
+          detail: `Committee ${committeeId ? 'updated' : 'created'} successfully`,
           life: 3000,
         });
         router.push('/admin/all-committees');
       }
     } catch (err) {
-      const message =
-        err.response?.data?.message ||
-        (err.response?.status === 409
-          ? 'A committee already exists for the selected year.'
-          : 'Could not save committee');
       toast.current?.show({
         severity: 'error',
         summary: 'Error',
-        detail: message,
+        detail: err.response?.data?.message || 'Could not save committee',
         life: 4000,
       });
     } finally {
@@ -211,30 +117,17 @@ export default function AddCommitteePage() {
         <form onSubmit={handleSubmit(onSubmit)} className="bg-white card-shadow p-[25px]" noValidate>
           <div className="space-y-4 px-4 sm:px-6 md:px-10 lg:px-20 xl:px-[250px]">
             <div className="flex flex-col gap-1">
-              <label>Committee Title <span className="text-red-500">*</span></label>
+              <label>
+                Committee Title <span className="text-red-500">*</span>
+              </label>
               <InputText {...register('title', { required: true })} placeholder="Enter committee title" />
               {errors.title && <span className="text-sm text-red-500">This field is required</span>}
             </div>
 
             <div className="flex flex-col gap-1">
-              <label>Year <span className="text-red-500">*</span></label>
-              <Dropdown
-                value={masterYearId}
-                options={yearOptions}
-                optionLabel="label"
-                optionValue="value"
-                onChange={(e) => {
-                  setMasterYearId(e.value);
-                  setYearError('');
-                }}
-                placeholder="Select year"
-                className="w-full border rounded-none"
-              />
-              {yearError && <span className="text-sm text-red-500">{yearError}</span>}
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label>Sort Order <span className="text-red-500">*</span></label>
+              <label>
+                Sort Order <span className="text-red-500">*</span>
+              </label>
               <InputText
                 type="number"
                 min="0"
@@ -245,43 +138,20 @@ export default function AddCommitteePage() {
                 placeholder="Enter sort order"
               />
               {errors.sortOrder && (
-                <span className="text-sm text-red-500">{errors.sortOrder.message || 'This field is required'}</span>
+                <span className="text-sm text-red-500">
+                  {errors.sortOrder.message || 'This field is required'}
+                </span>
               )}
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label>Small Description <span className="text-red-500">*</span></label>
-              <InputText {...register('smallDescription', { required: true })} placeholder="Enter short description" />
-              {errors.smallDescription && <span className="text-sm text-red-500">This field is required</span>}
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label>Large Description <span className="text-red-500">*</span></label>
-              <TextEditor value={editorContent} setEditorContent={setEditorContent} onChange={handleEditorChange} />
-              <input type="hidden" {...register('largeDescription', { required: true })} />
-              {errors.largeDescription && <span className="text-sm text-red-500">This field is required</span>}
-            </div>
-
-            <MediaUpload
-              required
-              allowAllFiles
-              label="File Upload"
-              maxSizeMB={DEFAULT_MAX_MEDIA_SIZE_MB}
-              previewUrl={previewUrl}
-              mediaType={mediaType}
-              file={mediaFile}
-              fileName={fileName}
-              error={mediaError}
-              onChange={handleMediaChange}
-              onClear={handleMediaClear}
-              onError={(message) => {
-                setMediaError(message);
-                toast.current?.show({ severity: 'warn', summary: 'Upload', detail: message, life: 3000 });
-              }}
-            />
+            <p className="text-sm text-[#6C768B]">
+              After saving, open the committee from the list to add year-wise data.
+            </p>
 
             <div className="mt-6 flex justify-center gap-6">
-              <Link href="/admin/all-committees" className="cancelbtn px-4 py-2">Cancel</Link>
+              <Link href="/admin/all-committees" className="cancelbtn px-4 py-2">
+                Cancel
+              </Link>
               <Button
                 type="submit"
                 className="rounded-none border-[#af251c] bg-primarycolor px-4 py-2 text-white"

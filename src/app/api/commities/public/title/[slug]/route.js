@@ -1,25 +1,8 @@
 import { NextResponse } from 'next/server';
-import mongoose from 'mongoose';
 import { connectDB } from '../../../../../lib/mongodb';
 import Commities from '../../../../../models/commities';
-import MasterYear from '../../../../../models/masterYear';
-import {
-  committeeTitleToSlug,
-  formatMasterYearLabel,
-  getCommitteePayload,
-  normalizeMasterYearId,
-} from '../../../../../lib/committeeData';
-
-async function resolveMasterYear(masterYearId) {
-  const yearId = normalizeMasterYearId(masterYearId);
-  if (!yearId) return null;
-
-  let yearDoc = await MasterYear.findById(yearId).lean();
-  if (!yearDoc && mongoose.Types.ObjectId.isValid(yearId)) {
-    yearDoc = await MasterYear.findById(new mongoose.Types.ObjectId(yearId)).lean();
-  }
-  return yearDoc;
-}
+import { buildCommitteeGroups, findCommitteeGroupBySlug } from '../../../../../lib/committeeGroups';
+import { listPublicYearEntriesForGroup } from '../../../../../lib/committeeYearsServer';
 
 export async function GET(_req, { params }) {
   try {
@@ -31,44 +14,26 @@ export async function GET(_req, { params }) {
 
     await connectDB();
     const docs = await Commities.find({}).lean();
-    const matched = docs.filter((doc) => {
-      const title = getCommitteePayload(doc).title?.trim();
-      return title && committeeTitleToSlug(title) === normalizedSlug;
-    });
+    const groups = buildCommitteeGroups(docs);
+    const group = findCommitteeGroupBySlug(groups, normalizedSlug);
 
-    if (!matched.length) {
+    if (!group) {
       return NextResponse.json({ success: false, message: 'Not found' }, { status: 404 });
     }
 
-    const title = getCommitteePayload(matched[0]).title?.trim() || '';
+    const years = await listPublicYearEntriesForGroup(group, docs);
 
-    const entriesWithYear = [];
-    for (const doc of matched) {
-      const data = getCommitteePayload(doc);
-      const masterYearId = normalizeMasterYearId(data.masterYearId);
-      const yearDoc = await resolveMasterYear(masterYearId);
-      if (!yearDoc) continue;
-
-      entriesWithYear.push({
-        id: String(doc._id),
-        masterYearId,
-        yearLabel: formatMasterYearLabel(yearDoc),
-        fromYear: yearDoc.fromYear ?? 0,
-        toYear: yearDoc.toYear ?? 0,
-        sortOrder: Number(data.sortOrder) || 0,
-      });
+    if (!years.length) {
+      return NextResponse.json({ success: false, message: 'Not found' }, { status: 404 });
     }
-
-    const entries = entriesWithYear.sort(
-      (a, b) => b.fromYear - a.fromYear || a.sortOrder - b.sortOrder
-    );
 
     return NextResponse.json({
       success: true,
       data: {
-        title,
+        title: group.title,
         slug: normalizedSlug,
-        years: entries,
+        parentId: group.parentId,
+        years,
       },
     });
   } catch (error) {

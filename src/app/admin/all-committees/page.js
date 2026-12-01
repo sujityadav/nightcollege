@@ -7,7 +7,6 @@ import { format } from 'date-fns';
 import { Toast } from 'primereact/toast';
 import { confirmDialog, ConfirmDialog } from 'primereact/confirmdialog';
 import CommonDataTable from '@/app/components/common/DataTable';
-import { formatMasterYearLabel, normalizeMasterYearId } from '@/app/lib/committeeData';
 
 const actionColumnStyle = {
   minWidth: '4rem',
@@ -29,29 +28,13 @@ export default function CommitteesList() {
     sortOrder: 1,
   });
   const toast = useRef(null);
-  const [yearLabelMap, setYearLabelMap] = useState({});
-
-  useEffect(() => {
-    const loadYears = async () => {
-      try {
-        const response = await axios.get('/api/master-years', { params: { page: 1, limit: 300 } });
-        const map = {};
-        (response.data.data || []).forEach((year) => {
-          map[String(year._id)] = formatMasterYearLabel(year);
-        });
-        setYearLabelMap(map);
-      } catch {
-        setYearLabelMap({});
-      }
-    };
-    loadYears();
-  }, []);
 
   const fetchEventList = useCallback(async () => {
     try {
       setLoading(true);
       const response = await axios.get('/api/commities', {
         params: {
+          grouped: 1,
           page: lazyParams.page,
           limit: lazyParams.rows,
           sortField: lazyParams.sortField,
@@ -104,7 +87,7 @@ export default function CommitteesList() {
 
   const confirmDelete = (id) => {
     confirmDialog({
-      message: 'Are you sure you want to delete this committee?',
+      message: 'Delete this committee and all its year data?',
       header: 'Delete Confirmation',
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Yes, Delete',
@@ -123,30 +106,22 @@ export default function CommitteesList() {
       sortField: 'CommitiesData.data.title',
       body: (rowData) => {
         const title = rowData?.CommitiesData?.data?.title || '-';
-        const hasActivities = rowData?.CommitiesData?.data?.hasActivities;
-
-        return hasActivities ? (
+        return (
           <Link
             href={`/admin/all-committees/view-committee?id=${rowData._id}`}
             className="text-primarycolor underline"
           >
             {title}
           </Link>
-        ) : (
-          <span>{title}</span>
         );
       },
       style: { minWidth: '12rem' },
     },
     {
-      header: 'Year',
-      sortable: true,
-      sortField: 'CommitiesData.data.masterYearId',
-      body: (rowData) => {
-        const yearId = normalizeMasterYearId(rowData?.CommitiesData?.data?.masterYearId);
-        return yearLabelMap[yearId] || '—';
-      },
-      style: { minWidth: '8rem' },
+      header: 'Years',
+      body: (rowData) => rowData?.CommitiesData?.data?.yearCount ?? 0,
+      align: 'center',
+      style: { minWidth: '5rem' },
     },
     {
       header: 'Sort Order',
@@ -155,13 +130,6 @@ export default function CommitteesList() {
       body: (rowData) => rowData?.CommitiesData?.data?.sortOrder ?? '-',
       align: 'center',
       style: { minWidth: '5rem' },
-    },
-    {
-      field: 'CommitiesData.data.smallDescription',
-      header: 'Description',
-      sortable: true,
-      sortField: 'CommitiesData.data.smallDescription',
-      style: { minWidth: '10rem' },
     },
     {
       header: 'Created At',
@@ -174,9 +142,19 @@ export default function CommitteesList() {
       header: 'Action',
       body: (rowData) => (
         <div className="flex justify-center items-center gap-4">
-          <Link href={`/admin/all-committees/add-committee?id=${rowData?._id}`} className="leading-none" title="Edit">
-            <i className="pi pi-pen-to-square text-[18px]" />
-          </Link>
+          {!rowData?.CommitiesData?.data?.isVirtualParent ? (
+            <Link href={`/admin/all-committees/add-committee?id=${rowData?._id}`} className="leading-none" title="Edit committee">
+              <i className="pi pi-pen-to-square text-[18px]" />
+            </Link>
+          ) : (
+            <Link
+              href={`/admin/all-committees/view-committee?id=${rowData?._id}`}
+              className="leading-none"
+              title="Manage years"
+            >
+              <i className="pi pi-pen-to-square text-[18px]" />
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => confirmDelete(rowData?._id)}

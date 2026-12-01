@@ -10,9 +10,29 @@ import CollegeBanner from "../college-banner";
 import { getPublicAboutUsNavLinks } from "@/app/lib/publicAboutUsSections";
 
 type MegaLink = { label: string; href: string; disabled?: boolean };
-type MegaSection = { title: string; links: MegaLink[]; disabled?: boolean };
+type MegaSection = {
+  title: string;
+  links: MegaLink[];
+  disabled?: boolean;
+  hideHeader?: boolean;
+};
+type MegaNavItem = {
+  label: string;
+  type: "mega";
+  megaVariant?: "departments" | "committees";
+  viewAllHref?: string;
+  sections: MegaSection[];
+};
 
 type NavLink = { label: string; href: string };
+
+function splitNavLinksIntoColumns(links: NavLink[], columnCount: number): NavLink[][] {
+  const columns: NavLink[][] = Array.from({ length: columnCount }, () => []);
+  links.forEach((item, index) => {
+    columns[index % columnCount].push(item);
+  });
+  return columns;
+}
 
 export default function WebsiteTop() {
   const [departmentMegaSections, setDepartmentMegaSections] = useState<MegaSection[]>([]);
@@ -134,6 +154,31 @@ export default function WebsiteTop() {
     loadDepartmentsMenu();
   }, []);
 
+  const committeeMegaSections = useMemo((): MegaSection[] => {
+    if (!committeeLinks.length) {
+      return [
+        {
+          title: "",
+          hideHeader: true,
+          links: [{ label: "No committees listed", href: "#" }],
+        },
+      ];
+    }
+
+    const columns = splitNavLinksIntoColumns(committeeLinks, 4);
+
+    return columns
+      .filter((column) => column.length > 0)
+      .map((column) => ({
+        title: "",
+        hideHeader: true,
+        links: column.map((item) => ({
+          label: item.label,
+          href: item.href,
+        })),
+      }));
+  }, [committeeLinks]);
+
   const navigation = useMemo(() => [
     { label: "Home", href: "/" },
     {
@@ -204,11 +249,11 @@ export default function WebsiteTop() {
     },
     {
       label: "Committees",
-      type: "dropdown",
-      links: committeeLinks.length
-        ? committeeLinks
-        : [{ label: "No committees listed", href: "#" }],
-    },
+      type: "mega",
+      megaVariant: "committees",
+      viewAllHref: "/committees",
+      sections: committeeMegaSections,
+    } satisfies MegaNavItem,
      {
       label: "NAAC/IQAC",
       type: "dropdown",
@@ -235,7 +280,13 @@ export default function WebsiteTop() {
     },
   
     { label: "Contact Us", href: "/contact-us" },
-  ], [departmentMegaSections, infrastructureLinks, publicationLinks, studentCornerLinks, committeeLinks]);
+  ], [
+    departmentMegaSections,
+    infrastructureLinks,
+    publicationLinks,
+    studentCornerLinks,
+    committeeMegaSections,
+  ]);
 
   return (
     <>
@@ -282,26 +333,56 @@ export default function WebsiteTop() {
                       </span>
                       <input type="checkbox" id={`showMega-${idx}`} />
                       <label htmlFor={`showMega-${idx}`} className="mobile-item">{nav.label}</label>
-                      <div className={`mega-box${nav.megaVariant === "departments" ? " mega-box--departments" : ""}`}>
-                        <div className={`content${nav.megaVariant === "departments" ? " mega-box-content--scroll" : ""}`}>
-                          {nav?.sections && nav?.sections.map((section, i) => (
+                      <div
+                        className={`mega-box${
+                          nav.megaVariant === "departments"
+                            ? " mega-box--departments"
+                            : nav.megaVariant === "committees"
+                              ? " mega-box--committees"
+                              : ""
+                        }`}
+                      >
+                        <div
+                          className={`content${
+                            nav.megaVariant === "departments"
+                              ? " mega-box-content--scroll"
+                              : nav.megaVariant === "committees"
+                                ? " mega-box-content--committees"
+                                : ""
+                          }`}
+                        >
+                          {nav?.sections && nav?.sections.map((section, i) => {
+                            const megaSection = section as MegaSection;
+                            if (nav.megaVariant === "committees" && !megaSection.links?.length) {
+                              return null;
+                            }
+
+                            return (
                             <div
-                              className={`row${section.disabled ? " mega-row--disabled" : ""}`}
-                              key={section.title || i}
+                              className={`row${megaSection.disabled ? " mega-row--disabled" : ""}${
+                                megaSection.hideHeader ? " mega-row--no-header" : ""
+                              }`}
+                              key={`${megaSection.title || "section"}-${i}`}
                             >
-                              <header className={section.disabled ? "mega-header--disabled" : ""}>
-                                {section.title}
-                              </header>
-                              <ul className="mega-links mt-2 mega-links--scroll">
-                                {section.links?.length ? (
-                                  section.links.map((link, j) => {
+                              {!megaSection.hideHeader ? (
+                                <header className={megaSection.disabled ? "mega-header--disabled" : ""}>
+                                  {megaSection.title}
+                                </header>
+                              ) : null}
+                              <ul
+                                className={`mega-links mt-2${
+                                  nav.megaVariant === "departments" ? " mega-links--scroll" : " mega-links--committees"
+                                }`}
+                              >
+                                {megaSection.links?.length ? (
+                                  megaSection.links.map((link, j) => {
                                     const linkDisabled = 'disabled' in link && Boolean(link.disabled);
                                     return (
                                     <li
                                       key={`${link.label}-${j}`}
-                                      className={linkDisabled || section.disabled ? "mega-link--disabled" : ""}
+                                      className={linkDisabled || megaSection.disabled ? "mega-link--disabled" : ""}
                                     >
-                                      {linkDisabled || section.disabled ? (
+                                      {linkDisabled || megaSection.disabled ? (
                                         <span aria-disabled="true">{link.label}</span>
                                       ) : (
                                         <Link href={link.href}>{link.label}</Link>
@@ -309,12 +390,18 @@ export default function WebsiteTop() {
                                     </li>
                                     );
                                   })
-                                ) : (
+                                ) : nav.megaVariant === "departments" ? (
                                   <li className="mega-links-empty">No subjects listed</li>
-                                )}
+                                ) : null}
                               </ul>
                             </div>
-                          ))}
+                            );
+                          })}
+                          {"viewAllHref" in nav && nav.viewAllHref ? (
+                            <div className="mega-view-all">
+                              <Link href={nav.viewAllHref}>View All</Link>
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     </li>
